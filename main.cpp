@@ -1,42 +1,22 @@
-// Laboratory work 2 "Coding of Domain", Variant 5
+// Laboratory work 5 "Testing of code" (refactored Lab 2, Variant 5)
 // Table of values of function y(x) for x from x_start to x_end with step dx:
 //   y = sum(i = 0..n) prod(j = 0..n+1) (i - j/2),   if x < 0
 //   y = x + prod(j = 1..n) (j / (x + 3j)),          if x >= 0
 // Executed by: Demchenko M. O., group KN-226e
-#include <cmath>
+#include "calculator.h"
+
 #include <cstdlib>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
-#include <limits>
-#include <sstream>
 #include <string>
+
 using namespace std;
-
-// Limits: maximum number of rows in the table and maximum n
-const int MAX_POINTS = 1000;
-const int MAX_N = 1000;
-
-// Input data: start, end, step and parameter n
-struct Data {
-    double xStart = 0;
-    double xEnd = 0;
-    double dx = 0;
-    int n = 0;  // upper limit of loop counters i and j in the formula
-};
 
 // Framed section title
 void printTitle(const string& title) {
     cout << "\n==========================================================\n"
          << "  " << title << "\n"
          << "==========================================================\n";
-}
-
-// Format number as compact string: -1, 0.5, 2
-string num(double value) {
-    ostringstream out;
-    out << value;
-    return out.str();
 }
 
 // Read a line; if input ends (Ctrl+D/Ctrl+Z), exit program
@@ -54,29 +34,31 @@ void pause() {
     readLine("\n Press Enter to continue...");
 }
 
-// Read a real number; repeat prompt until input is valid
+// Read a real number using parseDouble() + try/catch exception handling
 double readDouble(const string& text) {
     while (true) {
         string line = readLine(text);
-        istringstream in(line);
-        double value;
-        if (in >> value && (in >> ws).eof() && isfinite(value)) return value;
-        if (line.empty()) cout << " Nothing was entered. ";
-        else cout << " \"" << line << "\" is not a number. ";
-        cout << "Please type a number, for example -1 or 0.5 (use a dot, not a comma).\n";
+        try {
+            return parseDouble(line);
+        } catch (const char* ex) {
+            if (line.empty()) cout << " Nothing was entered (" << ex << "). ";
+            else cout << " \"" << line << "\" is not a number (" << ex << "). ";
+            cout << "Please type a number, for example -1 or 0.5 (use a dot, not a comma).\n";
+        }
     }
 }
 
-// Read menu option number
+// Read menu option number using parseInt() + try/catch exception handling
 int readInt(const string& text) {
     while (true) {
         string line = readLine(text);
-        istringstream in(line);
-        int value;
-        if (in >> value && (in >> ws).eof()) return value;
-        if (line.empty()) cout << " Nothing was entered. ";
-        else cout << " \"" << line << "\" is not a menu option. ";
-        cout << "Please type a number from 0 to 4.\n";
+        try {
+            return parseInt(line);
+        } catch (const char* ex) {
+            if (line.empty()) cout << " Nothing was entered (" << ex << "). ";
+            else cout << " \"" << line << "\" is not a menu option (" << ex << "). ";
+            cout << "Please type a number from 0 to 4.\n";
+        }
     }
 }
 
@@ -87,36 +69,6 @@ bool askYesNo(const string& text) {
         if (answer == "n" || answer == "N") return false;
         cout << " Please type y for yes or n for no.\n";
     }
-}
-
-// Data validation functions (shared between keyboard and file):
-// return "" if valid, otherwise an error description
-string checkXEnd(const Data& d) {
-    if (d.xEnd < d.xStart)
-        return "the end value (" + num(d.xEnd) + ") cannot be smaller than the start value ("
-               + num(d.xStart) + ")";
-    return "";
-}
-
-string checkDx(const Data& d) {
-    if (d.dx <= 0)
-        return "the step must be greater than 0, for example 0.5 or 1";
-    if ((d.xEnd - d.xStart) / d.dx > MAX_POINTS)
-        return "the step is too small: the table would have more than " + to_string(MAX_POINTS)
-               + " rows, so choose a bigger step";
-    return "";
-}
-
-string checkN(double n) {
-    if (n != floor(n)) return "parameter n must be a whole number, for example 1, 2 or 5";
-    if (n < 1) return "parameter n must be at least 1";
-    if (n > MAX_N) return "parameter n cannot be greater than " + to_string(MAX_N);
-    return "";
-}
-
-string dataText(const Data& d) {
-    return "x from " + num(d.xStart) + " to " + num(d.xEnd) + ", step " + num(d.dx)
-           + ", n = " + to_string(d.n);
 }
 
 // Input from keyboard: each value is re-asked until it is valid
@@ -142,13 +94,16 @@ Data enterFromKeyboard() {
         if (!error.empty()) cout << " Wrong value: " << error << ". Please try again.\n";
     } while (!error.empty());
 
-    double n;
+    double n = 0;
     do {
         n = readDouble(" Parameter n (upper limit of the loops; whole number from 1 to " + to_string(MAX_N) + ", e.g. 2): ");
         error = checkN(n);
         if (!error.empty()) cout << " Wrong value: " << error << ". Please try again.\n";
     } while (!error.empty());
-    d.n = (int)n;
+    d.n = static_cast<int>(n);
+
+    // Final exception-based invariant check
+    checkValidParams(d);
 
     cout << "\n Data accepted: " << dataText(d) << "\n";
     pause();
@@ -167,18 +122,20 @@ bool loadFromFile(Data& data) {
     Data d;
     double n = 0;
     string extra, error;
-    if (!file)
+    if (!file) {
         error = "the file was not found. Check the name and that the file is in the program folder";
-    else if (!(file >> d.xStart >> d.xEnd >> d.dx >> n))
+    } else if (!(file >> d.xStart >> d.xEnd >> d.dx >> n)) {
         error = "the file must contain 4 numbers: start, end, step and n";
-    else if (file >> extra)
+    } else if (file >> extra) {
         error = "the file contains more than 4 values";
+    }
     if (error.empty()) error = checkXEnd(d);
     if (error.empty()) error = checkDx(d);
     if (error.empty()) error = checkN(n);
 
     if (error.empty()) {
-        d.n = (int)n;
+        d.n = static_cast<int>(n);
+        checkValidParams(d);
         data = d;
         cout << "\n Data loaded: " << dataText(data) << "\n";
     } else {
@@ -189,48 +146,6 @@ bool loadFromFile(Data& data) {
     return error.empty();
 }
 
-// Calculate y for a single value of x (Variant 5)
-double calcY(double x, int n) {
-    // x < 0: sum(i = 0..n) of prod(j = 0..n+1) (i - j/2)
-    if (x < 0) {
-        double sum = 0;
-        for (int i = 0; i <= n; i++) {
-            double prod_i = 1;
-            for (int j = 0; j <= n + 1; j++)
-                prod_i *= (i - j / 2.0);
-            sum += prod_i;
-        }
-        return sum;
-    }
-    // x >= 0: x + prod(j = 1..n) (j / (x + 3j))
-    double prod = 1;
-    for (int j = 1; j <= n; j++) {
-        double denom = x + 3.0 * j;
-        if (fabs(denom) < 1e-12) return NAN;
-        prod *= (double)j / denom;
-    }
-    return x + prod;
-}
-
-// Print table to screen (cout) or to file (ofstream)
-void printTable(ostream& out, const Data& d) {
-    out << "            x |                y\n"
-        << " -------------+-----------------\n";
-    for (int k = 0; d.xStart + k * d.dx <= d.xEnd + 1e-9; k++) {
-        double x = d.xStart + k * d.dx;
-        if (fabs(x) < 1e-9) x = 0;
-        out << " " << setw(12) << x << " | ";
-
-        double y = calcY(x, d.n);
-        if (isnan(y)) {
-            out << setw(16) << "not defined" << "\n";
-            continue;
-        }
-        if (isfinite(y)) out << setw(16) << y << "\n";
-        else out << setw(16) << "too large" << "\n";
-    }
-}
-
 // Show table and optionally save it to results.txt
 void calculate(const Data& d, bool hasData) {
     printTitle("RESULT TABLE");
@@ -239,6 +154,7 @@ void calculate(const Data& d, bool hasData) {
         pause();
         return;
     }
+    checkValidParams(d);
     cout << " Data: " << dataText(d) << "\n\n";
     printTable(cout, d);
 
@@ -302,30 +218,32 @@ int main() {
     Data data;
     bool hasData = false;
 
-    // Main menu loop: repeats until user selects 0
-    while (true) {
-        showMenu(data, hasData);
-        int choice = readInt(" Choose an option (0-4): ");
+    try {
+        while (true) {
+            showMenu(data, hasData);
+            int choice = readInt(" Choose an option (0-4): ");
 
-        if (choice == 1) {
-            data = enterFromKeyboard();
-            hasData = true;
+            if (choice == 1) {
+                data = enterFromKeyboard();
+                hasData = true;
+            } else if (choice == 2) {
+                if (loadFromFile(data)) hasData = true;
+            } else if (choice == 3) {
+                calculate(data, hasData);
+            } else if (choice == 4) {
+                showHelp();
+            } else if (choice == 0) {
+                cout << " Goodbye!\n";
+                return 0;
+            } else {
+                cout << " There is no option " << choice << ". Please choose a number from 0 to 4.\n";
+            }
         }
-        else if (choice == 2) {
-            if (loadFromFile(data)) hasData = true;
-        }
-        else if (choice == 3) {
-            calculate(data, hasData);
-        }
-        else if (choice == 4) {
-            showHelp();
-        }
-        else if (choice == 0) {
-            cout << " Goodbye!\n";
-            return 0;
-        }
-        else {
-            cout << " There is no option " << choice << ". Please choose a number from 0 to 4.\n";
-        }
+    } catch (const char* ex) {
+        cout << "Error: " << ex << endl;
+        return -1;
+    } catch (...) {
+        cout << "Unknown error" << endl;
+        return -2;
     }
 }
