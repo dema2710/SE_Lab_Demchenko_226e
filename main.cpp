@@ -2,6 +2,7 @@
 // Table of values of function y(x) for x from x_start to x_end with step dx:
 //   y = sum(i = 0..n) prod(j = 0..n+1) (i - j/2),   if x < 0
 //   y = x + prod(j = 1..n) (j / (x + 3j)),          if x >= 0
+// Executed by: Demchenko M. O., group KN-226e
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
